@@ -3,7 +3,9 @@ import CourseCard from './CourseCard';
 import { useAuth } from './App';
 
 const Dashboard = () => {
+    const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
     const [enrolledCourses, setEnrolledCourses] = useState([]);
+
     const [stats, setStats] = useState({ enrolled: 0, inProgress: 0, completed: 0 });
     const [points, setPoints] = useState(0);
     const [achievements, setAchievements] = useState([]);
@@ -22,21 +24,24 @@ const Dashboard = () => {
             const token = localStorage.getItem('token');
 
             // Fetch enrolled courses
-            const coursesResponse = await fetch('http://localhost:5000/api/courses/user/enrolled', {
+            const coursesResponse = await fetch(`${API_URL}/api/courses/user/enrolled`, {
+
                 headers: {
                     'Authorization': `Bearer ${token}`
                 }
             });
 
             // Fetch user points
-            const pointsResponse = await fetch('http://localhost:5000/api/gamification/points', {
+            const pointsResponse = await fetch(`${API_URL}/api/gamification/points`, {
+
                 headers: {
                     'Authorization': `Bearer ${token}`
                 }
             });
 
             // Fetch user achievements
-            const achievementsResponse = await fetch('http://localhost:5000/api/gamification/achievements/user', {
+            const achievementsResponse = await fetch(`${API_URL}/api/gamification/achievements/user`, {
+
                 headers: {
                     'Authorization': `Bearer ${token}`
                 }

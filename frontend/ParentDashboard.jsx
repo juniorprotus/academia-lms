@@ -3,8 +3,10 @@ import { useAuth } from './App';
 import Button from './Button';
 
 const ParentDashboard = () => {
+    const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
     const { user, token } = useAuth();
     const [students, setStudents] = useState([]);
+
     const [selectedStudent, setSelectedStudent] = useState(null);
     const [studentCourses, setStudentCourses] = useState([]);
     const [studentAchievements, setStudentAchievements] = useState([]);
@@ -18,7 +20,8 @@ const ParentDashboard = () => {
 
     const fetchStudents = async () => {
         try {
-            const response = await fetch('http://localhost:5000/api/parents/students', {
+            const response = await fetch(`${API_URL}/api/parents/students`, {
+
                 headers: {
                     'Authorization': `Bearer ${token}`
                 }
@@ -41,21 +44,24 @@ const ParentDashboard = () => {
         setLoading(true);
         try {
             // Fetch courses
-            const coursesResponse = await fetch(`http://localhost:5000/api/parents/students/${studentId}/courses`, {
+            const coursesResponse = await fetch(`${API_URL}/api/parents/students/${studentId}/courses`, {
+
                 headers: {
                     'Authorization': `Bearer ${token}`
                 }
             });
 
             // Fetch achievements
-            const achievementsResponse = await fetch(`http://localhost:5000/api/parents/students/${studentId}/achievements`, {
+            const achievementsResponse = await fetch(`${API_URL}/api/parents/students/${studentId}/achievements`, {
+
                 headers: {
                     'Authorization': `Bearer ${token}`
                 }
             });
 
             // Fetch profile
-            const profileResponse = await fetch(`http://localhost:5000/api/parents/students/${studentId}/profile`, {
+            const profileResponse = await fetch(`${API_URL}/api/parents/students/${studentId}/profile`, {
+
                 headers: {
                     'Authorization': `Bearer ${token}`
                 }

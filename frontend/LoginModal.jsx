@@ -4,7 +4,9 @@ import { useAuth } from './App';
 
 const LoginModal = ({ isOpen, onClose }) => {
     const { login } = useAuth();
+    const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
     const [isLogin, setIsLogin] = useState(true);
+
     const [formData, setFormData] = useState({
         name: '',
         email: '',
@@ -32,7 +34,8 @@ const LoginModal = ({ isOpen, onClose }) => {
                 ? { email: formData.email, password: formData.password }
                 : { ...formData, role: formData.role };
 
-            const response = await fetch(`http://localhost:5000${endpoint}`, {
+            const response = await fetch(`${API_URL}${endpoint}`, {
+
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json'

@@ -3,9 +3,11 @@ import { Link } from 'react-router-dom';
 import CourseCard from './CourseCard';
 
 const CourseGrid = () => {
+    const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
     const [courses, setCourses] = useState([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
+
 
     useEffect(() => {
         fetchCourses();
@@ -13,7 +15,8 @@ const CourseGrid = () => {
 
     const fetchCourses = async () => {
         try {
-            const response = await fetch('http://localhost:5000/api/courses');
+            const response = await fetch(`${API_URL}/api/courses`);
+
             const data = await response.json();
 
             if (response.ok) {

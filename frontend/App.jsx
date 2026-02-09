@@ -22,8 +22,9 @@ function App() {
     useEffect(() => {
         const token = localStorage.getItem('token');
         if (token) {
-            // Verify token with backend
-            fetch('http://localhost:5000/api/auth/profile', {
+        // Verify token with backend
+        fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/auth/profile`, {
+
                 headers: {
                     'Authorization': `Bearer ${token}`
                 }

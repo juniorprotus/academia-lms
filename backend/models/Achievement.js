@@ -1,51 +1,88 @@
+const { ObjectId } = require('mongodb');
+
 class Achievement {
     constructor(db) {
-        this.db = db;
+        this.collection = db.collection('achievements');
+        this.userAchievementsCollection = db.collection('user_achievements');
     }
 
     async getAll() {
-        const [rows] = await this.db.execute('SELECT * FROM achievements ORDER BY points_required ASC');
-        return rows;
+        const achievements = await this.collection.find({})
+            .sort({ pointsRequired: 1 })
+            .toArray();
+
+        return achievements.map(achievement => ({
+            id: achievement._id.toString(),
+            name: achievement.name,
+            description: achievement.description,
+            icon: achievement.icon,
+            pointsRequired: achievement.pointsRequired
+        }));
     }
 
     async getUserAchievements(userId) {
-        const [rows] = await this.db.execute(`
-            SELECT ua.*, a.name, a.description, a.icon
-            FROM user_achievements ua
-            JOIN achievements a ON ua.achievement_id = a.id
-            WHERE ua.user_id = ?
-            ORDER BY ua.earned_at DESC
-        `, [userId]);
-        return rows;
+        const userAchievements = await this.userAchievementsCollection.aggregate([
+            { $match: { userId: new ObjectId(userId) } },
+            {
+                $lookup: {
+                    from: 'achievements',
+                    localField: 'achievementId',
+                    foreignField: '_id',
+                    as: 'achievement'
+                }
+            },
+            { $unwind: '$achievement' },
+            {
+                $project: {
+                    id: { $toString: '$_id' },
+                    achievementId: { $toString: '$achievementId' },
+                    name: '$achievement.name',
+                    description: '$achievement.description',
+                    icon: '$achievement.icon',
+                    earnedAt: '$earnedAt'
+                }
+            },
+            { $sort: { earnedAt: -1 } }
+        ]).toArray();
+
+        return userAchievements;
     }
 
     async checkAndAwardAchievements(userId) {
         const userModel = require('./User');
-        const user = new userModel(this.db);
+        const user = new userModel(this.collection.db);
         const points = await user.getPoints(userId);
 
         // Get all achievements user doesn't have yet
-        const [existingAchievements] = await this.db.execute(
-            'SELECT achievement_id FROM user_achievements WHERE user_id = ?',
-            [userId]
-        );
-        const existingIds = existingAchievements.map(a => a.achievement_id);
+        const existingAchievements = await this.userAchievementsCollection.find(
+            { userId: new ObjectId(userId) },
+            { projection: { achievementId: 1 } }
+        ).toArray();
+
+        const existingIds = existingAchievements.map(a => a.achievementId);
 
         // Check for new achievements
-        const [achievements] = await this.db.execute(
-            'SELECT * FROM achievements WHERE points_required <= ? AND id NOT IN (?)',
-            [points, existingIds.length > 0 ? existingIds : [0]]
-        );
+        const newAchievements = await this.collection.find({
+            pointsRequired: { $lte: points },
+            _id: { $nin: existingIds }
+        }).toArray();
 
         // Award new achievements
-        for (const achievement of achievements) {
-            await this.db.execute(
-                'INSERT INTO user_achievements (user_id, achievement_id) VALUES (?, ?)',
-                [userId, achievement.id]
-            );
+        for (const achievement of newAchievements) {
+            await this.userAchievementsCollection.insertOne({
+                userId: new ObjectId(userId),
+                achievementId: achievement._id,
+                earnedAt: new Date()
+            });
         }
 
-        return achievements;
+        return newAchievements.map(achievement => ({
+            id: achievement._id.toString(),
+            name: achievement.name,
+            description: achievement.description,
+            icon: achievement.icon,
+            pointsRequired: achievement.pointsRequired
+        }));
     }
 }
 

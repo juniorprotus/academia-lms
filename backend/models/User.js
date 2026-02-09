@@ -1,31 +1,47 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
+const { ObjectId } = require('mongodb');
 
 class User {
     constructor(db) {
-        this.db = db;
+        this.collection = db.collection('users');
+        this.studentParentsCollection = db.collection('student_parents');
     }
 
     async create(userData) {
         const { name, email, password, role = 'student' } = userData;
         const hashedPassword = await bcrypt.hash(password, 10);
 
-        const [result] = await this.db.execute(
-            'INSERT INTO users (name, email, password, role) VALUES (?, ?, ?, ?)',
-            [name, email, hashedPassword, role]
-        );
+        const userDoc = {
+            name,
+            email,
+            password: hashedPassword,
+            role,
+            points: 0,
+            createdAt: new Date()
+        };
 
-        return { id: result.insertId, name, email, role };
+        const result = await this.collection.insertOne(userDoc);
+        return { id: result.insertedId.toString(), name, email, role };
     }
 
     async findByEmail(email) {
-        const [rows] = await this.db.execute('SELECT * FROM users WHERE email = ?', [email]);
-        return rows[0];
+        const user = await this.collection.findOne({ email });
+        if (user) {
+            user.id = user._id.toString();
+        }
+        return user;
     }
 
     async findById(id) {
-        const [rows] = await this.db.execute('SELECT id, name, email, role FROM users WHERE id = ?', [id]);
-        return rows[0];
+        const user = await this.collection.findOne(
+            { _id: new ObjectId(id) },
+            { projection: { password: 0 } }
+        );
+        if (user) {
+            user.id = user._id.toString();
+        }
+        return user;
     }
 
     async verifyPassword(password, hashedPassword) {
@@ -34,49 +50,84 @@ class User {
 
     generateToken(user) {
         return jwt.sign(
-            { id: user.id, email: user.email, role: user.role },
+            { id: user.id || user._id.toString(), email: user.email, role: user.role },
             process.env.JWT_SECRET,
             { expiresIn: '7d' }
         );
     }
 
     async updatePoints(userId, points) {
-        await this.db.execute(
-            'UPDATE users SET points = points + ? WHERE id = ?',
-            [points, userId]
+        await this.collection.updateOne(
+            { _id: new ObjectId(userId) },
+            { $inc: { points: points } }
         );
     }
 
     async getPoints(userId) {
-        const [rows] = await this.db.execute('SELECT points FROM users WHERE id = ?', [userId]);
-        return rows[0]?.points || 0;
+        const user = await this.collection.findOne(
+            { _id: new ObjectId(userId) },
+            { projection: { points: 1 } }
+        );
+        return user?.points || 0;
     }
 
     async linkStudentToParent(studentId, parentId, relationship = 'guardian') {
-        await this.db.execute(
-            'INSERT INTO student_parents (student_id, parent_id, relationship) VALUES (?, ?, ?)',
-            [studentId, parentId, relationship]
-        );
+        await this.studentParentsCollection.insertOne({
+            studentId: new ObjectId(studentId),
+            parentId: new ObjectId(parentId),
+            relationship,
+            createdAt: new Date()
+        });
     }
 
     async getParentStudents(parentId) {
-        const [rows] = await this.db.execute(`
-            SELECT u.id, u.name, u.email, sp.relationship
-            FROM users u
-            JOIN student_parents sp ON u.id = sp.student_id
-            WHERE sp.parent_id = ?
-        `, [parentId]);
-        return rows;
+        const students = await this.studentParentsCollection.aggregate([
+            { $match: { parentId: new ObjectId(parentId) } },
+            {
+                $lookup: {
+                    from: 'users',
+                    localField: 'studentId',
+                    foreignField: '_id',
+                    as: 'student'
+                }
+            },
+            { $unwind: '$student' },
+            {
+                $project: {
+                    id: { $toString: '$student._id' },
+                    name: '$student.name',
+                    email: '$student.email',
+                    relationship: 1
+                }
+            }
+        ]).toArray();
+
+        return students;
     }
 
     async getStudentParents(studentId) {
-        const [rows] = await this.db.execute(`
-            SELECT u.id, u.name, u.email, sp.relationship
-            FROM users u
-            JOIN student_parents sp ON u.id = sp.parent_id
-            WHERE sp.student_id = ?
-        `, [studentId]);
-        return rows;
+        const parents = await this.studentParentsCollection.aggregate([
+            { $match: { studentId: new ObjectId(studentId) } },
+            {
+                $lookup: {
+                    from: 'users',
+                    localField: 'parentId',
+                    foreignField: '_id',
+                    as: 'parent'
+                }
+            },
+            { $unwind: '$parent' },
+            {
+                $project: {
+                    id: { $toString: '$parent._id' },
+                    name: '$parent.name',
+                    email: '$parent.email',
+                    relationship: 1
+                }
+            }
+        ]).toArray();
+
+        return parents;
     }
 }
 

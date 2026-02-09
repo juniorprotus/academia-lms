@@ -56,13 +56,19 @@ router.post('/achievements/check', authenticateToken, async (req, res) => {
 // Get leaderboard
 router.get('/leaderboard', async (req, res) => {
     try {
-        const [rows] = await req.db.execute(`
-            SELECT id, name, points
-            FROM users
-            ORDER BY points DESC
-            LIMIT 10
-        `);
-        res.json({ leaderboard: rows });
+        const leaderboard = await req.db.collection('users')
+            .find({}, { projection: { name: 1, points: 1 } })
+            .sort({ points: -1 })
+            .limit(10)
+            .toArray();
+
+        const formattedLeaderboard = leaderboard.map(user => ({
+            id: user._id.toString(),
+            name: user.name,
+            points: user.points
+        }));
+
+        res.json({ leaderboard: formattedLeaderboard });
     } catch (error) {
         console.error('Get leaderboard error:', error);
         res.status(500).json({ error: 'Internal server error' });
